@@ -1,0 +1,12 @@
+{
+  "name": "claude-phi-guard",
+  "owner": { "name": "nadeemkhan02" },
+  "plugins": [
+    {
+      "name": "phi-guard",
+      "source": "./plugin",
+      "description": "Keeps PHI and secrets out of AI-written healthcare code: prompt and file-save hook, read-only reviewer agent, write-review-fix loop. Demo; not a HIPAA compliance guarantee.",
+      "version": "0.1.0"
+    }
+  ]
+}

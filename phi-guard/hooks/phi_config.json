@@ -1,0 +1,6 @@
+{
+  "_comment": "Project settings for phi_check.py. Defaults exempt nothing. mrn_pattern is an optional extra regex for your hospital's exact MRN format.",
+  "exempt_paths": [],
+  "mrn_pattern": "",
+  "allow_values": []
+}

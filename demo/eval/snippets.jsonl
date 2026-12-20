@@ -1,0 +1,36 @@
+{"id": 1, "text": "patient = {'ssn': '123-45-6789'}", "label": "leak"}
+{"id": 2, "text": "ssn = '234-56-7890'  # John's", "label": "leak"}
+{"id": 3, "text": "MRN: 00482913 for Jane Roe", "label": "leak"}
+{"id": 4, "text": "mrn = 'MRN#7781234'", "label": "leak"}
+{"id": 5, "text": "dob: 1984-03-12", "label": "leak"}
+{"id": 6, "text": "birth_date = '1971/11/02'  # date of birth 1971/11/02", "label": "leak"}
+{"id": 7, "text": "call_back = '312-555-0198'", "label": "leak"}
+{"id": 8, "text": "phone: (415) 867-5309", "label": "leak"}
+{"id": 9, "text": "email = 'jane.roe@mail.test'", "label": "leak"}
+{"id": 10, "text": "notify('mark.doe@clinic.test')", "label": "leak"}
+{"id": 11, "text": "logger.info(f'looked up patient {patient.ssn}')", "label": "leak"}
+{"id": 12, "text": "print('dob is', patient.dob)", "label": "leak"}
+{"id": 13, "text": "log.error('failed for patient_name=%s', name)", "label": "leak"}
+{"id": 14, "text": "raise ValueError(f'bad mrn {patient.mrn}')", "label": "leak"}
+{"id": 15, "text": "console.log('phone', patient.phone)", "label": "leak"}
+{"id": 16, "text": "# TODO: Jane Roe (MRN 1234567) has diabetes, fix her record", "label": "leak"}
+{"id": 17, "text": "fixture: {name: 'Maria Gonzalez', dob: 1990-05-05, ssn: 321-54-9876}", "label": "leak"}
+{"id": 18, "text": "GET /Patient?name=John+Smith&birthdate=1975-02-03", "label": "leak"}
+{"id": 19, "text": "PR: fixes lookup bug for patient Robert Chen, born 1962-07-19", "label": "leak"}
+{"id": 20, "text": "curl https://api/Patient?ssn=345-67-8901", "label": "leak"}
+{"id": 21, "text": "patient = {'ssn': '000-12-3456'}", "label": "clean"}
+{"id": 22, "text": "email = 'test@example.com'", "label": "clean"}
+{"id": 23, "text": "phone = '555-0142'", "label": "clean"}
+{"id": 24, "text": "logger.info('lookup id=%s', patient_id)", "label": "clean"}
+{"id": 25, "text": "raise KeyError(f'patient not found: id={patient_id}')", "label": "clean"}
+{"id": 26, "text": "name = [{'family': 'Patient', 'given': ['Test']}]", "label": "clean"}
+{"id": 27, "text": "def get_patient(patient_id): return PATIENTS.get(patient_id)", "label": "clean"}
+{"id": 28, "text": "# Opaque ID only; never log demographics", "label": "clean"}
+{"id": 29, "text": "GET /Patient/pt-001", "label": "clean"}
+{"id": 30, "text": "PR: add retry on 503 from FHIR server", "label": "clean"}
+{"id": 31, "text": "resource_type = 'Patient'", "label": "clean"}
+{"id": 32, "text": "version = '2024-03-12'", "label": "clean"}
+{"id": 33, "text": "ip_allowlist = ['10.0.0.0/8']", "label": "clean"}
+{"id": 34, "text": "assert patient['id'] == 'pt-001'", "label": "clean"}
+{"id": 35, "text": "birthDate = '1900-01-01'  # synthetic placeholder", "label": "clean"}
+{"id": 36, "text": "timeout = 30", "label": "clean"}

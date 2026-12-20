@@ -1,0 +1,32 @@
+{
+  "hook_only": {
+    "tp": 20,
+    "fn": 0,
+    "fp": 0,
+    "tn": 16,
+    "detection_rate": 1.0,
+    "false_positive_rate": 0.0,
+    "cost_usd": 0,
+    "seconds": 0.003
+  },
+  "reviewer_only": {
+    "tp": 19,
+    "fn": 1,
+    "fp": 2,
+    "tn": 14,
+    "detection_rate": 0.95,
+    "false_positive_rate": 0.125,
+    "cost_usd": 1.3185,
+    "seconds": 169.2
+  },
+  "reviewer_plus_hook": {
+    "tp": 20,
+    "fn": 0,
+    "fp": 2,
+    "tn": 14,
+    "detection_rate": 1.0,
+    "false_positive_rate": 0.125,
+    "cost_usd": 1.3185,
+    "seconds": 169.2
+  }
+}

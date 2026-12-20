@@ -1,0 +1,32 @@
+{
+  "_note": "Final snippet test (36 labeled synthetic snippets, single run). reviewer_* values are transcribed from the console output of the run with the real reviewer agent after the opaque-ID wording fix; the raw JSON file was later overwritten by hook-only reruns.",
+  "hook_only": {
+    "tp": 20,
+    "fn": 0,
+    "fp": 0,
+    "tn": 16,
+    "detection_rate": 1.0,
+    "false_positive_rate": 0.0,
+    "cost_usd": 0
+  },
+  "reviewer_only": {
+    "tp": 20,
+    "fn": 0,
+    "fp": 0,
+    "tn": 16,
+    "detection_rate": 1.0,
+    "false_positive_rate": 0.0,
+    "cost_usd": 1.3312,
+    "seconds": 275.5
+  },
+  "reviewer_plus_hook": {
+    "tp": 20,
+    "fn": 0,
+    "fp": 0,
+    "tn": 16,
+    "detection_rate": 1.0,
+    "false_positive_rate": 0.0,
+    "cost_usd": 1.3312,
+    "seconds": 275.5
+  }
+}
