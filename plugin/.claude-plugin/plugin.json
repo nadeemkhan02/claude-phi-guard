@@ -1,5 +1,5 @@
 {
   "name": "phi-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Demo: writer agent, read-only PHI reviewer, /review-phi loop and a deterministic PHI-pattern hook for healthcare code. Synthetic-data demo; not a HIPAA compliance guarantee."
 }

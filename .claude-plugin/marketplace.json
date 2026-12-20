@@ -6,7 +6,7 @@
       "name": "phi-guard",
       "source": "./plugin",
       "description": "Keeps PHI and secrets out of AI-written healthcare code: prompt and file-save hook, read-only reviewer agent, write-review-fix loop. Demo; not a HIPAA compliance guarantee.",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }
