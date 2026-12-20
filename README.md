@@ -42,9 +42,24 @@ Then use `/phi-guard:review-phi <task>`. Plugin names carry the `phi-guard:` pre
 | PHI | SSN, MRN, birth date, phone, email, street address, ZIP, insurance or member ID, log lines that print patient fields |
 | Secrets | AWS keys, `sk-` API keys, GitHub and Slack tokens, Google API keys, JWTs, private keys, `Bearer` tokens, `password = '...'` values, passwords in connection strings |
 
-It checks Write, Edit, MultiEdit, notebook edits, Bash (including git commit text) and your prompts. It never prints or logs the matched value; `.claude/phi-audit.log` records only time, rule and line.
+It checks Write, Edit, MultiEdit, notebook edits, Bash (including git commit text), file reads of `.env`, and your prompts. It never prints or logs the matched value; `.claude/phi-audit.log` records only time, rule and line.
 
 Placeholders always pass. See [`phi-guard/PLACEHOLDERS.md`](phi-guard/PLACEHOLDERS.md): `XXX-XX-XXXX`, `YYYY-MM-DD`, `<PATIENT_NAME>`, `<API_KEY>` and so on.
+
+## Quiet by design
+
+The tool should only speak up when something is wrong, and say how to fix it.
+
+- **Only new text is checked**, not your whole repo: the content being written, the command being run, the prompt being sent.
+- **Test and fixture files** (`__tests__`, `*.test.*`, `fixtures/`, `tests/`) ignore weak signals (email, phone, address, ZIP, birth date). SSNs, MRNs, insurance IDs, secrets and PHI in logs are still blocked there.
+- **Known-fake line?** Add `phi-guard:ignore` to that line, or put the exact value in `allow_values`.
+- **Every block explains itself:** file, line, why it matters, and what to use instead. It never prints the value.
+- **`.env` files can't be read by Claude** (use `.env.example`), because anything Claude reads is sent to the model.
+- **Whole-object logging** such as logging a full patient object is caught, not just logging single fields.
+- **Optional pre-commit check** for text you type yourself:
+  ```
+  printf '#!/bin/sh\npython3 hooks/scan_staged.py\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+  ```
 
 ## Tuning
 
@@ -59,7 +74,8 @@ A project's own `.claude/phi_config.json` takes priority. Check your changes wit
 
 - Regex only: it misses names in plain sentences and MRNs with no label.
 - It only sees what you send Claude and what Claude writes through its tools. Text typed in an editor, screenshots and attachments are not checked. Run the same script in a git pre-commit hook or CI to cover commits.
-- It does not scan existing files unless Claude edits them.
+- It does not scan existing files unless Claude edits them (the pre-commit check covers staged changes).
+- Test fixtures with a real-looking MRN format cannot be told from real ones. Mark known-fake lines with `phi-guard:ignore`.
 - Date, phone and address patterns can flag harmless values. Use `allow_values`.
 - It fails closed: a broken config blocks all writes until fixed.
 - If a real secret was pasted anywhere, rotate it.

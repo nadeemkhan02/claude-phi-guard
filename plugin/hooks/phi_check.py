@@ -45,19 +45,50 @@ def default_config_path():
     return CONFIG_PATH
 
 
-# Rule name -> what to type instead (shown in block messages).
-HINTS = {
-    "SSN": "XXX-XX-XXXX", "MRN": "XXXXXXXX or TEST000001", "MRN_CUSTOM": "XXXXXXXX",
-    "DOB": "YYYY-MM-DD", "BORN": "YYYY-MM-DD", "PHONE": "XXX-XXX-XXXX",
-    "EMAIL": "user@example.com or <EMAIL>", "ADDRESS": "<ADDRESS>", "ZIP": "<ZIP>",
-    "INSURANCE_ID": "<MEMBER_ID>", "LOG_PHI": "log opaque IDs only",
-    "AWS_KEY": "<API_KEY>", "API_KEY": "<API_KEY>", "GITHUB_TOKEN": "<TOKEN>",
-    "SLACK_TOKEN": "<TOKEN>", "GOOGLE_KEY": "<API_KEY>", "JWT": "<TOKEN>",
-    "PRIVATE_KEY": "<PRIVATE_KEY>", "BEARER": "Bearer <TOKEN>",
-    "SECRET_ASSIGN": "<PASSWORD> / <API_KEY>", "CREDENTIAL_URL": "scheme://<USER>:<PASSWORD>@host",
+# rule -> (severity, why it matters, what to use instead)
+SECRET_WHY = "a credential in code or a prompt can be used by anyone who sees it (rotate it if it was real)"
+RULE_INFO = {
+    "SSN": ("high", "a Social Security number is a direct patient identifier under HIPAA", "XXX-XX-XXXX"),
+    "MRN": ("high", "a medical record number identifies a patient", "XXXXXXXX or TEST000001"),
+    "MRN_CUSTOM": ("high", "a medical record number identifies a patient", "XXXXXXXX"),
+    "INSURANCE_ID": ("high", "a health plan ID identifies a patient", "<MEMBER_ID>"),
+    "LOG_PHI": ("high", "logs are widely copied and rarely access-controlled, so patient fields in them leak",
+                "log the opaque ID only, such as patient_id"),
+    "LOG_OBJECT": ("high", "logging a whole patient or claim object writes every field to the logs",
+                   "log the ID and the action only"),
+    "DOB": ("weak", "a birth date tied to a person is a HIPAA identifier", "YYYY-MM-DD"),
+    "BORN": ("weak", "a birth date tied to a person is a HIPAA identifier", "YYYY-MM-DD"),
+    "PHONE": ("weak", "phone numbers are HIPAA identifiers", "XXX-XXX-XXXX or 555-0142"),
+    "EMAIL": ("weak", "email addresses are HIPAA identifiers", "user@example.com or <EMAIL>"),
+    "ADDRESS": ("weak", "street addresses are HIPAA identifiers", "<ADDRESS>"),
+    "ZIP": ("weak", "ZIP codes below state level are HIPAA identifiers", "<ZIP>"),
 }
+for _name, _use in (("AWS_KEY", "<API_KEY>"), ("API_KEY", "<API_KEY>"), ("GITHUB_TOKEN", "<TOKEN>"),
+                    ("SLACK_TOKEN", "<TOKEN>"), ("GOOGLE_KEY", "<API_KEY>"), ("JWT", "<TOKEN>"),
+                    ("PRIVATE_KEY", "<PRIVATE_KEY>"), ("BEARER", "Bearer <TOKEN>"),
+                    ("SECRET_ASSIGN", "<PASSWORD> or <API_KEY>"),
+                    ("CREDENTIAL_URL", "scheme://<USER>:<PASSWORD>@host")):
+    RULE_INFO[_name] = ("high", SECRET_WHY, _use)
+
 # Rules that make sense for code but not for a prompt that merely discusses code.
-PROMPT_SKIP = {"LOG_PHI"}
+PROMPT_SKIP = {"LOG_PHI", "LOG_OBJECT"}
+# In test and fixture files only serious data is blocked; weak signals are ignored.
+QUIET_IN_TESTS = {n for n, v in RULE_INFO.items() if v[0] == "weak"}
+TEST_PATH = re.compile(
+    r"(^|/)(tests?|__tests__|__mocks__|fixtures?|mocks?|spec|e2e|cypress)(/|$)"
+    r"|\.(test|spec)\.[A-Za-z]+$|_test\.(py|go)$|(^|/)test_[^/]*\.py$")
+IGNORE_MARK = "phi-guard:ignore"
+ENV_FILE = re.compile(r"^\.env(\..+)?$")
+ENV_SAFE_SUFFIX = (".example", ".sample", ".template", ".dist")
+
+
+def is_test_path(path):
+    return bool(path and TEST_PATH.search(path.replace("\\", "/")))
+
+
+def is_env_file(path):
+    base = os.path.basename(path or "")
+    return bool(ENV_FILE.match(base)) and not base.endswith(ENV_SAFE_SUFFIX)
 
 
 def load_config(path=None):
@@ -99,6 +130,9 @@ def build_patterns(cfg):
             r"\b(?:api[_-]?key|secret|password|passwd|token|auth[_-]?token)\b[\"']?\s*[:=]\s*"
             r"[\"'](?![xX*.]+[\"'])[^\"'\s<>{}$]{8,}[\"']", re.I),
         "CREDENTIAL_URL": re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s:@/<>]+:(?![xX*]+@)[^\s:@/<>]{3,}@"),
+        "LOG_OBJECT": re.compile(
+            r"(?:\blog(?:ger)?\b|print|console\.\w+)\w*[.(][^\n]*(?:\{\s*|\$\{\s*|,\s*|\(\s*)"
+            r"(?:patient|member|claim|encounter|patientRecord|medicalRecord)\s*(?:[}),]|$)", re.I),
         "LOG_PHI": re.compile(
             r"(?:log|logger|print|console\.log|raise\s+\w+)\w*[.(][^\n]*\b"
             r"(?:ssn|dob|birth_?date|patient_?name|mrn|phone|address)\b", re.I),
@@ -112,6 +146,8 @@ def scan(text, cfg=None, skip=()):
     allow = set(cfg.get("allow_values", []))
     hits = []
     for i, line in enumerate(text.splitlines(), 1):
+        if IGNORE_MARK in line:
+            continue
         for name, rx in patterns.items():
             if name in skip:
                 continue
@@ -140,6 +176,8 @@ def texts_from_tool_call(data):
         return path, ti.get("new_source", "")
     if tool == "Bash":
         return "", ti.get("command", "")
+    if tool == "Read":
+        return path, ""
     return path, ""
 
 
@@ -157,6 +195,25 @@ def audit(tool, path, hits):
         pass  # logging must never stop the block itself
 
 
+def explain(hits, kind, path):
+    """Plain-language block message. Never includes the matched value."""
+    by_rule = {}
+    for line_no, rule in hits:
+        by_rule.setdefault(rule, []).append(line_no)
+    where = f" ({path})" if path else ""
+    out = [f"PHI guard blocked this {kind}{where}."]
+    for rule, lines in by_rule.items():
+        _, why, use = RULE_INFO.get(rule, ("high", "it matches a sensitive-data pattern", "a placeholder"))
+        shown = ", ".join(str(n) for n in sorted(set(lines))[:5])
+        out.append(f"- {rule} on line {shown}: {why}. Use: {use}.")
+    if kind == "prompt":
+        out.append("Remove the real value and resend. If a real secret was pasted, rotate it.")
+    else:
+        out.append(f"If this is fake test data, add '{IGNORE_MARK}' to that line or add the value to "
+                   "allow_values in phi_config.json. Do not work around this block.")
+    return "\n".join(out)
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -167,22 +224,25 @@ def main():
         return 2
     path, text = texts_from_tool_call(data)
     is_prompt = "tool_name" not in data
+    if data.get("tool_name") == "Read":
+        if is_env_file(path):
+            audit("Read", path, [(0, "ENV_FILE")])
+            print(f"PHI guard blocked this file read ({path}).\n- ENV_FILE: .env files hold credentials and "
+                  "sometimes real data, and anything Claude reads is sent to the model. Use: list the "
+                  "variable NAMES in .env.example, or tell Claude only the names it needs.", file=sys.stderr)
+            return 2
+        return 0
     if any(x and x in path for x in cfg.get("exempt_paths", [])):
         return 0
-    hits = scan(text, cfg, skip=PROMPT_SKIP if is_prompt else ())
+    skip = set(PROMPT_SKIP) if is_prompt else set()
+    if is_test_path(path):
+        skip |= QUIET_IN_TESTS
+    hits = scan(text, cfg, skip=skip)
     if not hits:
         return 0
+    kind = "prompt" if is_prompt else {"Bash": "command"}.get(data.get("tool_name", ""), "file save")
     audit("Prompt" if is_prompt else data.get("tool_name", ""), path, hits)
-    rules = sorted({n for _, n in hits})
-    hint = "; ".join(f"{n} -> {HINTS[n]}" for n in rules if n in HINTS)
-    found = ", ".join(f"line {l} {n}" for l, n in hits)
-    if is_prompt:
-        print(f"PROMPT BLOCKED (not sent to Claude): it looks like it contains {found}. "
-              f"Replace real values with placeholders and resend. Use: {hint}. "
-              "If a real secret was pasted, rotate it.", file=sys.stderr)
-    else:
-        print(f"BLOCKED by PHI hook: {found}. Use placeholders or obviously synthetic values: "
-              f"{hint}. Do not work around this block.", file=sys.stderr)
+    print(explain(hits, kind, path), file=sys.stderr)
     return 2
 
 

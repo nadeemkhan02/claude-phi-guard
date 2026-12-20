@@ -29,6 +29,13 @@ Then run `python3 -I hooks/test_phi_check.py` and try the hook on fake samples s
 - It also scans each prompt you send. A prompt with PHI or a secret (API key, token, password) is blocked before Claude sees it, and the message tells you which placeholder to use. See `PLACEHOLDERS.md`.
 - Blocks are recorded in `.claude/phi-audit.log` (rule and line only, never the value). Add it to `.gitignore`.
 
+## Optional: check commits too
+For text typed outside Claude, add the same scanner as a git pre-commit hook:
+```
+printf '#!/bin/sh\npython3 hooks/scan_staged.py\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+```
+It checks only the lines you are adding, ignores weak signals in test files, and never prints values.
+
 ## Known gaps
 - Prompt scanning covers pasted text only, not screenshots or attachments. Rotate any real secret that was pasted anywhere.
 - Regex only: misses names in plain prose and values assembled at runtime. The reviewer agent helps but also misses things.

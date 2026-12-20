@@ -169,7 +169,7 @@ class PromptMode(unittest.TestCase):
         for text in ("patient ssn is " + SSN, "my key is " + SK, "call " + PHONE):
             r = self.prompt(text)
             self.assertEqual(r.returncode, 2, text)
-            self.assertIn("PROMPT BLOCKED", r.stderr)
+            self.assertIn("blocked this prompt", r.stderr)
             self.assertNotIn(SSN, r.stderr)
             self.assertNotIn(SK, r.stderr)
 
@@ -184,6 +184,86 @@ class PromptMode(unittest.TestCase):
         r = run_hook({"tool_name": "Write", "tool_input": {"file_path": "a.py", "content": "ssn = '" + SSN + "'"}},
                      env={"CLAUDE_PROJECT_DIR": tempfile.mkdtemp()})
         self.assertIn("XXX-XX-XXXX", r.stderr)
+
+
+EMAIL = "jane.roe@" + "mail.test"
+LOG_WHOLE = "logger" + ".info(f'updated {pati" + "ent}')"
+LOG_WHOLE_OK = "logger" + ".info('patient created')"
+LOG_ID_OK = "logger" + ".info(patient.id)"
+
+
+def tool(name, path, content=None):
+    ti = {"file_path": path}
+    if content is not None:
+        ti["content"] = content
+    return {"tool_name": name, "tool_input": ti}
+
+
+class QuietMode(unittest.TestCase):
+    ENV = None
+
+    def run_tool(self, payload):
+        return run_hook(payload, env={"CLAUDE_PROJECT_DIR": tempfile.mkdtemp()})
+
+    def test_weak_signals_ignored_in_test_files_only(self):
+        body = "email = '" + EMAIL + "'"
+        self.assertEqual(self.run_tool(tool("Write", "src/__tests__/a.test.ts", body)).returncode, 0)
+        self.assertEqual(self.run_tool(tool("Write", "tests/fixtures/p.json", body)).returncode, 0)
+        self.assertEqual(self.run_tool(tool("Write", "src/service.ts", body)).returncode, 2)
+
+    def test_serious_data_still_blocked_in_test_files(self):
+        self.assertEqual(self.run_tool(tool("Write", "src/__tests__/a.test.ts", "ssn = '" + SSN + "'")).returncode, 2)
+
+    def test_ignore_marker_skips_that_line_only(self):
+        self.assertEqual(rules("ssn = '" + SSN + "'  # phi-guard:ignore"), set())
+        self.assertIn("SSN", rules("# phi-guard:ignore\nssn = '" + SSN + "'"))
+
+    def test_whole_object_logging(self):
+        self.assertIn("LOG_OBJECT", rules(LOG_WHOLE))
+        self.assertEqual(rules(LOG_WHOLE_OK), set())
+        self.assertEqual(rules(LOG_ID_OK), set())
+
+
+class Guidance(unittest.TestCase):
+    def test_message_explains_where_why_and_how(self):
+        r = run_hook(tool("Write", "src/a.py", "ssn = '" + SSN + "'"), env={"CLAUDE_PROJECT_DIR": tempfile.mkdtemp()})
+        for part in ("src/a.py", "SSN on line 1", "HIPAA", "Use: XXX-XX-XXXX", "phi-guard:ignore"):
+            self.assertIn(part, r.stderr)
+        self.assertNotIn(SSN, r.stderr)
+
+
+class EnvFiles(unittest.TestCase):
+    def read(self, path):
+        return run_hook({"tool_name": "Read", "tool_input": {"file_path": path}},
+                        env={"CLAUDE_PROJECT_DIR": tempfile.mkdtemp()})
+
+    def test_env_blocked_but_example_and_code_allowed(self):
+        for p in (".env", "app/.env.local", "/x/.env.production"):
+            self.assertEqual(self.read(p).returncode, 2, p)
+        for p in (".env.example", "src/environment.ts", "src/main.py", "README.md"):
+            self.assertEqual(self.read(p).returncode, 0, p)
+
+
+class StagedScanner(unittest.TestCase):
+    def run_in_repo(self, name, text):
+        d = tempfile.mkdtemp()
+        git = lambda *a: subprocess.run(["git", *a], cwd=d, capture_output=True, text=True)
+        git("init", "-q")
+        os.makedirs(os.path.dirname(os.path.join(d, name)) or d, exist_ok=True)
+        open(os.path.join(d, name), "w").write(text)
+        git("add", "-A")
+        return subprocess.run([sys.executable, os.path.join(HERE, "scan_staged.py")], cwd=d,
+                              capture_output=True, text=True, env=dict(os.environ, CLAUDE_PROJECT_DIR=d))
+
+    def test_blocks_phi_and_reports_file_and_line(self):
+        r = self.run_in_repo("src/a.py", "x = 1\nssn = '" + SSN + "'\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("src/a.py:2 SSN", r.stdout)
+        self.assertNotIn(SSN, r.stdout)
+
+    def test_clean_commit_and_quiet_tests(self):
+        self.assertEqual(self.run_in_repo("src/a.py", "x = 1\n").returncode, 0)
+        self.assertEqual(self.run_in_repo("tests/a.test.py", "e = '" + EMAIL + "'\n").returncode, 0)
 
 
 if __name__ == "__main__":
